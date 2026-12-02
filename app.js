@@ -13,7 +13,6 @@ const App = (() => {
     lancSubTab: null,
     lancCatFilter: [],
     relTab: 'analise',
-    relPeriodo: 6,
     analiseFiltros: null, // {dataInicio, dataFim, tipos:[], pagamentos:[], catFilter:[], mostrarParcelas}
     analiseListaAberta: false,
     cfgTab: 'categorias',
@@ -414,11 +413,6 @@ const App = (() => {
   }
 
   /* ── Cálculos de saldo ───────────────── */
-  async function getSaldoFinalMes(m, y) {
-    // Para uso nos relatórios de evolução
-    return getSaldoFinalMesFechado(m, y, null);
-  }
-
   async function getSaldoInicialMes(m, y) {
     const saved = localStorage.getItem('saldo_ini_'+mesAnoStr(m,y));
     if (saved !== null) return parseFloat(saved);
@@ -1645,7 +1639,7 @@ const App = (() => {
   ══════════════════════════════════════ */
   function setRelTab(tab){
     state.relTab=tab;
-    ['evolucao','analise','cartoes','parcelamentos'].forEach(t=>document.getElementById('rt-'+t)?.classList.toggle('active',t===tab));
+    ['analise','cartoes','parcelamentos'].forEach(t=>document.getElementById('rt-'+t)?.classList.toggle('active',t===tab));
     renderRelatorios();
   }
 
@@ -1654,64 +1648,7 @@ const App = (() => {
     el.innerHTML='<div class="spinner"></div>';
     if(state.relTab==='cartoes') await renderLimiteCartoes(el);
     else if(state.relTab==='parcelamentos') await renderParcelamentos(el);
-    else if(state.relTab==='analise') await renderRelAnalise(el);
-    else await renderRelEvolucao(el);
-  }
-
-  async function renderRelEvolucao(el){
-    const allLancs=await DB.getAllLancamentos();
-    const n=state.relPeriodo||6;
-    const meses=[];
-    for(let i=n-1;i>=0;i--){
-      let m=state.currentMonth-i,y=state.currentYear;
-      while(m<0){m+=12;y--;}
-      meses.push({m,y,key:mesAnoStr(m,y),label:MONTHS_SHORT[m]});
-    }
-    const dados=await Promise.all(meses.map(async mes=>{
-      const lancs=allLancs.filter(l=>l.mesAno===mes.key);
-      const entradas=lancs.filter(l=>l.tipo==='entrada'&&l.data&&isDateConfirmed(l.data)).reduce((s,l)=>s+(l.valor||0),0);
-      const debitos=lancs.filter(l=>l.tipo==='debito').reduce((s,l)=>s+(l.valor||0),0);
-      const fixosDeb=lancs.filter(l=>l.tipo==='fixo'&&l.pago&&l.pagamento==='debito'&&!l.cartaoId).reduce((s,l)=>s+(l.valor||0),0);
-      const credito=lancs.filter(l=>l.tipo==='credito').reduce((s,l)=>s+(l.valorParcela||0),0);
-      const fixosCred=lancs.filter(l=>l.tipo==='fixo'&&l.pago&&l.cartaoId).reduce((s,l)=>s+(l.valor||0),0);
-      const saidas=debitos+fixosDeb+credito+fixosCred;
-      const saldoIni=await getSaldoInicialMes(mes.m,mes.y);
-      const saldo=saldoIni+entradas-(debitos+fixosDeb);
-      return {...mes,entradas,saidas,saldo};
-    }));
-    const mediaEnt=Math.round(dados.reduce((s,d)=>s+d.entradas,0)/dados.length);
-    const mediaSai=Math.round(dados.reduce((s,d)=>s+d.saidas,0)/dados.length);
-    const mediaSaldo=Math.round(dados.reduce((s,d)=>s+d.saldo,0)/dados.length);
-
-    el.innerHTML=`
-      <div class="card" style="padding:20px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-          <div class="section-label" style="padding:0;margin:0">Entradas vs. Saídas</div>
-          <div style="display:flex;gap:6px">
-            ${[3,6,12].map(p=>`<div class="sub-tab ${state.relPeriodo===p?'active':''}" onclick="App._setRelPeriodo(${p})" style="font-size:11px;padding:4px 10px">${p}m</div>`).join('')}
-          </div>
-        </div>
-        <canvas id="line-canvas" width="340" height="180"></canvas>
-        <div style="display:flex;gap:16px;margin-top:10px">
-          <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)"><div style="width:20px;height:2px;background:var(--green)"></div>Entradas</div>
-          <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)"><div style="width:20px;height:2px;background:var(--red)"></div>Saídas</div>
-        </div>
-      </div>
-      <div class="card" style="padding:20px">
-        <div class="section-label" style="padding:0;margin-bottom:14px">Evolução do saldo</div>
-        <canvas id="saldo-canvas" width="340" height="140"></canvas>
-      </div>
-      <div class="card" style="padding:20px">
-        <div class="section-label" style="padding:0;margin-bottom:14px">Média dos últimos ${n} meses</div>
-        ${[['Entradas',fmtMoney(mediaEnt),'var(--green)'],['Saídas',fmtMoney(mediaSai),'var(--red)'],['Saldo médio',fmtMoney(mediaSaldo),'var(--accent2)']].map(([label,val,cor])=>`
-          <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:0.5px solid var(--border)">
-            <span style="font-size:13px;color:var(--text2)">${label}</span>
-            <span style="font-size:14px;font-weight:500;font-family:'DM Mono',monospace;color:${cor}">${val}</span>
-          </div>`).join('')}
-      </div>
-      <div style="height:8px"></div>`;
-
-    setTimeout(()=>{ drawLineChart(dados); drawSaldoChart(dados); },100);
+    else await renderRelAnalise(el);
   }
 
   async function renderLimiteCartoes(parentEl, append=false) {
@@ -2486,8 +2423,6 @@ const App = (() => {
     _analiseAbrirCategoria();
   }
 
-  function _setRelPeriodo(p){state.relPeriodo=p;renderRelatorios();}
-
   /* ── Detalhe do Cartão (inline na aba Cartões) ── */
   let _cartaoBSPeriodo = 6; // meses padrão
   let _cartaoBSFaturaSel = null; // fatura selecionada (mesAnoV); null = fatura atual
@@ -2773,53 +2708,6 @@ const App = (() => {
       await _renderCartaoDetalhe(c);
       _scrollToFaturaSection(cartaoId);
     }
-  }
-
-  function drawLineChart(dados){
-    const canvas=document.getElementById('line-canvas');
-    if(!canvas) return;
-    const ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
-    const pad={top:20,right:20,bottom:30,left:60},cw=W-pad.left-pad.right,ch=H-pad.top-pad.bottom;
-    ctx.clearRect(0,0,W,H);
-    const maxVal=Math.max(...dados.map(d=>Math.max(d.entradas,d.saidas)),1);
-    const toX=i=>pad.left+i*(cw/(Math.max(dados.length-1,1)));
-    const toY=v=>pad.top+ch-(v/maxVal)*ch;
-    ctx.strokeStyle='#ffffff10';ctx.lineWidth=1;
-    for(let i=0;i<=4;i++){
-      const y=pad.top+(i/4)*ch;
-      ctx.beginPath();ctx.moveTo(pad.left,y);ctx.lineTo(pad.left+cw,y);ctx.stroke();
-      ctx.fillStyle='#55556a';ctx.font='10px DM Mono,monospace';ctx.textAlign='right';
-      const v=maxVal*(1-i/4);
-      ctx.fillText(fmtMoney(v).replace('R$\u00a0',''),pad.left-4,y+4);
-    }
-    ctx.fillStyle='#55556a';ctx.font='10px DM Sans,sans-serif';ctx.textAlign='center';
-    dados.forEach((d,i)=>ctx.fillText(d.label,toX(i),H-6));
-    [[dados.map(d=>d.entradas),'#4ade80'],[dados.map(d=>d.saidas),'#f87171']].forEach(([vals,cor])=>{
-      ctx.beginPath();ctx.strokeStyle=cor;ctx.lineWidth=2;ctx.lineJoin='round';
-      vals.forEach((v,i)=>i===0?ctx.moveTo(toX(i),toY(v)):ctx.lineTo(toX(i),toY(v)));
-      ctx.stroke();
-      vals.forEach((v,i)=>{ctx.beginPath();ctx.arc(toX(i),toY(v),4,0,Math.PI*2);ctx.fillStyle=cor;ctx.fill();});
-    });
-  }
-
-  function drawSaldoChart(dados){
-    const canvas=document.getElementById('saldo-canvas');
-    if(!canvas) return;
-    const ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
-    const pad={top:16,right:20,bottom:26,left:60},cw=W-pad.left-pad.right,ch=H-pad.top-pad.bottom;
-    ctx.clearRect(0,0,W,H);
-    const vals=dados.map(d=>d.saldo);
-    const maxVal=Math.max(...vals.map(Math.abs),1)*1.1;
-    const toX=i=>pad.left+i*(cw/(Math.max(dados.length-1,1)));
-    const toY=v=>pad.top+ch/2-(v/maxVal)*(ch/2);
-    ctx.strokeStyle='#ffffff20';ctx.lineWidth=1;
-    ctx.beginPath();ctx.moveTo(pad.left,pad.top+ch/2);ctx.lineTo(pad.left+cw,pad.top+ch/2);ctx.stroke();
-    ctx.fillStyle='#55556a';ctx.font='10px DM Sans,sans-serif';ctx.textAlign='center';
-    dados.forEach((d,i)=>ctx.fillText(d.label,toX(i),H-4));
-    ctx.beginPath();ctx.strokeStyle='#9f94f8';ctx.lineWidth=2;ctx.lineJoin='round';
-    vals.forEach((v,i)=>i===0?ctx.moveTo(toX(i),toY(v)):ctx.lineTo(toX(i),toY(v)));
-    ctx.stroke();
-    vals.forEach((v,i)=>{ctx.beginPath();ctx.arc(toX(i),toY(v),4,0,Math.PI*2);ctx.fillStyle=v>=0?'#9f94f8':'#f87171';ctx.fill();});
   }
 
   /* ══════════════════════════════════════
@@ -4288,7 +4176,7 @@ const App = (() => {
     setTipoLanc,_maskMoney,_selCat,_selSubcat,_selPay,_selCartao,_updateParcelas,
     _salvar,_deletar,_deletarTodasParcelas,_deletarUmaParcela,_deletarFixoTemplate,_deletarUmFixo,
     _editarSoEste,_editarTodosSeguintes,_onFixoDiaChange,
-    setRelTab,_setRelPeriodo,
+    setRelTab,
     _analiseSetData,_analisePeriodoRapido,_analiseLimparFiltros,_analiseToggleLista,_analiseToggleParcelas,_analiseToggleSaldoInicial,
     _analiseRemoveTipo,_analiseRemovePag,_analiseRemoveCat,
     _analiseAbrirTipo,_analiseToggleTipo,

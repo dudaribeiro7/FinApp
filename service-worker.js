@@ -1,5 +1,5 @@
 /* service-worker.js — Finanças PWA */
-const CACHE = 'financas-v122';
+const CACHE = 'financas-v123';
 const ASSETS = [
   '/',
   '/index.html',
